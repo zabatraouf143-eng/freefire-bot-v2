@@ -8,7 +8,7 @@ from telebot.types import InlineKeyboardMarkup, InlineKeyboardButton
 from flask import Flask, render_template, request, jsonify
 
 # التوكن يُقرأ تلقائياً من إعدادات Render لحماية البوت لأن المستودع Public
-BOT_TOKEN = os.environ.get("BOT_TOKEN", "")
+BOT_TOKEN ="8925665338:AAE2rAkAOcsuztiF44wWJtHjROW6uLirk0c"
 SITE_URL = os.environ.get("RENDER_EXTERNAL_URL", "http://127.0.0.1:5000")
 
 bot = telebot.TeleBot(BOT_TOKEN)
