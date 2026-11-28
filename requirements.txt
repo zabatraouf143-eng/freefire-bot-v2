@@ -1,4 +1,5 @@
 pyTelegramBotAPI
 flask
+flask-socketio
 gunicorn
 requests
