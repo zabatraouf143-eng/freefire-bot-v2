@@ -974,8 +974,9 @@ def api_match_queue():
         return jsonify({"matched": True, "room_id": room_id})
 
     c.execute(
-        "INSERT OR REPLACE INTO matchmaking_queue (game_id, username, mode, joined_at, room_id) VALUES (?, ?, ?, ?, '')
-    """, (game_id, u["username"], mode, now))
+        "INSERT OR REPLACE INTO matchmaking_queue (game_id, username, mode, joined_at, room_id) VALUES (?, ?, ?, ?, '')",
+        (game_id, u["username"], mode, now)
+    )
 
     c.execute(
         "SELECT * FROM matchmaking_queue WHERE mode = ? AND game_id != ? AND room_id = '' ORDER BY joined_at ASC LIMIT 1",
@@ -997,4 +998,96 @@ def api_match_queue():
     conn.commit()
     conn.close()
     return jsonify({"matched": False, "waiting_seconds": 0})
-  
+
+
+@app.route("/api/match/state", methods=["POST"])
+def api_match_state():
+    data = request.json or {}
+    room_id = str(data.get("room_id", "")).strip()
+    game_id = str(data.get("game_id", "")).strip()
+    x = float(data.get("x", 180))
+    y = float(data.get("y", 0))
+    hp = int(data.get("hp", 100))
+    direction = int(data.get("dir", 1))
+    punch = int(data.get("punch", 0))
+    dance = int(data.get("dance", 0))
+
+    conn = get_conn()
+    c = conn.cursor()
+    c.execute("SELECT * FROM live_rooms WHERE room_id = ?", (room_id,))
+    room = c.fetchone()
+    if not room:
+        conn.close()
+        return jsonify({"error": "الغرفة غير موجودة"}), 404
+
+    if room["player1_id"] == game_id:
+        c.execute("""
+            UPDATE live_rooms
+            SET player1_x=?, player1_y=?, player1_hp=?, player1_dir=?, player1_punch=?, player1_dance=?
+            WHERE room_id=?
+        """, (x, y, hp, direction, punch, dance, room_id))
+    elif room["player2_id"] == game_id:
+        c.execute("""
+            UPDATE live_rooms
+            SET player2_x=?, player2_y=?, player2_hp=?, player2_dir=?, player2_punch=?, player2_dance=?
+            WHERE room_id=?
+        """, (x, y, hp, direction, punch, dance, room_id))
+
+    conn.commit()
+    c.execute("SELECT * FROM live_rooms WHERE room_id = ?", (room_id,))
+    updated = dict(c.fetchone())
+    conn.close()
+    return jsonify({"room": updated})
+
+
+@app.route("/api/match/finish", methods=["POST"])
+def api_match_finish():
+    data = request.json or {}
+    game_id = str(data.get("game_id", "")).strip()
+    mode = str(data.get("mode", "1v1")).strip()
+    won = bool(data.get("won", False))
+
+    xp_gain = 50 if won else 15
+    rank_delta = 0
+    if mode in ["ffa_20", "cs_4v4"]:
+        rank_delta = 25 if won else -15
+
+    conn = get_conn()
+    c = conn.cursor()
+    c.execute("DELETE FROM matchmaking_queue WHERE game_id = ?", (game_id,))
+    c.execute("SELECT * FROM users WHERE game_id = ?", (game_id,))
+    row = c.fetchone()
+    if not row:
+        conn.close()
+        return jsonify({"error": "الحساب غير موجود"}), 404
+
+    new_xp = row["xp"] + xp_gain
+    new_level = row["level"]
+    while new_xp >= new_level * 100:
+        new_xp -= new_level * 100
+        new_level += 1
+
+    new_rank = max(0, row["rank_points"] + rank_delta)
+    c.execute(
+        "UPDATE users SET xp = ?, level = ?, rank_points = ? WHERE game_id = ?",
+        (new_xp, new_level, new_rank, game_id)
+    )
+    conn.commit()
+    c.execute("SELECT * FROM users WHERE game_id = ?", (game_id,))
+    updated = c.fetchone()
+    payload = build_user_payload(c, updated)
+    conn.close()
+    return jsonify({"user": payload, "rank_delta": rank_delta})
+
+
+def run_bot():
+    if BOT_TOKEN:
+        bot.infinity_polling(skip_pending=True, timeout=20)
+
+
+threading.Thread(target=run_bot, daemon=True).start()
+
+if __name__ == "__main__":
+    port = int(os.environ.get("PORT", 5000))
+    app.run(host="0.0.0.0", port=port)
+    
