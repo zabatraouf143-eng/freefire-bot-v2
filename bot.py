@@ -363,7 +363,7 @@ def handle_callbacks(call):
         )
         bot.answer_callback_query(call.id)
         return
-  @bot.message_handler(func=lambda m: True)
+@bot.message_handler(func=lambda m: True)
 def handle_text_inputs(message):
     tg_id = message.from_user.id
     text = (message.text or "").strip()
