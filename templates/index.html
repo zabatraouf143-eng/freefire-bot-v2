@@ -1,0 +1,864 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>ملاكمة الفئران أونلاين</title>
+  <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; font-family: sans-serif; }
+    body { margin: 0; background: #070b14; color: #fff; overflow: hidden; }
+
+    /* تنبيه تدوير الهاتف للوضع الأفقي مثل Free Fire */
+    #rotateWarning {
+      display: none; position: fixed; inset: 0; background: #070b14; z-index: 999;
+      flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 20px;
+    }
+    @media screen and (orientation: portrait) {
+      #rotateWarning { display: flex; }
+    }
+
+    .screen { display: none; width: 100vw; height: 100vh; position: relative; }
+    .active { display: flex; }
+
+    /* شاشة الدخول */
+    #authScreen { align-items: center; justify-content: center; background: radial-gradient(circle at center, #16233f, #070b14); }
+    .auth-box { width: 420px; max-width: 90vw; background: #10192e; border: 1px solid #2b3f6b; border-radius: 16px; padding: 16px 20px; text-align: center; }
+    .auth-row { display: flex; gap: 8px; }
+    input, select { width: 100%; padding: 9px 12px; margin: 5px 0; border-radius: 10px; border: 1px solid #324878; background: #080d1a; color: #fff; font-size: 14px; }
+    .btn-green { width: 100%; padding: 10px; margin-top: 6px; border-radius: 10px; border: none; background: #22c55e; color: #031409; font-weight: 900; font-size: 15px; }
+    .btn-amber { padding: 7px 12px; border-radius: 9px; border: none; background: #f59e0b; color: #000; font-weight: bold; font-size: 12px; }
+
+    /* اللوبي الأفقي */
+    #lobbyScreen { background: radial-gradient(circle at 50% 45%, #1d2e54 0%, #0a101f 68%, #050811 100%); }
+
+    /* أعلى اليسار: البنر والأفتار والاسم */
+    .lobby-top-left {
+      position: absolute; top: 10px; left: 12px; display: flex; align-items: center; gap: 8px;
+      background: linear-gradient(90deg, rgba(30,41,59,0.95), rgba(15,23,42,0.8));
+      border: 1px solid #f59e0b; border-radius: 12px; padding: 5px 12px; z-index: 15;
+    }
+    .avatar-sq { width: 38px; height: 38px; border-radius: 9px; background: #f59e0b; color: #000; display: flex; align-items: center; justify-content: center; font-size: 20px; }
+
+    /* شريط الموارد في الأعلى */
+    .lobby-top-center {
+      position: absolute; top: 10px; left: 50%; transform: translateX(-50%);
+      display: flex; gap: 12px; background: rgba(15,23,42,0.88); border: 1px solid #334155;
+      padding: 6px 14px; border-radius: 999px; font-size: 12px; z-index: 15;
+    }
+
+    /* أعلى اليمين: الأصدقاء، الطلبات، الإعدادات */
+    .lobby-top-right { position: absolute; top: 10px; right: 12px; display: flex; gap: 7px; z-index: 15; }
+    .top-icon { width: 38px; height: 38px; border-radius: 10px; border: 1px solid #3b5284; background: rgba(15,23,42,0.92); color: #fff; font-size: 16px; position: relative; }
+    .dot-count { position: absolute; top: -4px; left: -4px; background: #ef4444; color: #fff; font-size: 10px; padding: 1px 5px; border-radius: 999px; }
+
+    /* وسط اللوبي: الفأر الكبير المواجه لك */
+    .lobby-mouse-stage { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+    #lobbyMouseCanvas { width: 320px; height: 280px; cursor: pointer; }
+
+    /* عجلة الرقصات عند الضغط على الفأر */
+    #emoteWheel {
+      display: none; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+      background: rgba(15, 23, 42, 0.94); border: 2px solid #f59e0b; border-radius: 16px;
+      padding: 12px; z-index: 25; gap: 8px; flex-wrap: wrap; width: 250px; justify-content: center;
+    }
+    #emoteWheel.show { display: flex; }
+
+    /* جانب الشاشة: الأوضاع */
+    .side-modes { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); background: #2563eb; color: #fff; border: none; border-radius: 12px; padding: 10px 14px; font-weight: bold; font-size: 13px; z-index: 15; }
+
+    /* أسفل اليسار: الأغراض والمتجر */
+    .bottom-left-bar { position: absolute; bottom: 12px; left: 14px; display: flex; gap: 8px; z-index: 15; }
+    .wardrobe-btn { background: #8b5cf6; color: #fff; border: none; border-radius: 12px; padding: 10px 16px; font-weight: bold; font-size: 13px; }
+
+    /* أسفل اليمين: اختيار الوضع وزر البدء */
+    .bottom-right-bar { position: absolute; bottom: 12px; right: 14px; display: flex; align-items: center; gap: 8px; z-index: 15; }
+    .mode-pill { width: auto; margin: 0; padding: 9px 12px; border-radius: 11px; font-size: 13px; background: #1e293b; }
+    .play-btn { background: linear-gradient(180deg, #facc15, #ea580c); color: #000; border: none; border-radius: 12px; padding: 11px 26px; font-weight: 900; font-size: 16px; }
+
+    /* مربع العدّاد للبحث عن لاعبين حقيقيين أونلاين */
+    #matchmakingBox {
+      display: none; position: fixed; top: 58px; left: 50%; transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.96); border: 2px solid #f59e0b; border-radius: 14px;
+      padding: 10px 20px; z-index: 40; text-align: center; min-width: 260px;
+    }
+    #matchmakingBox.open { display: block; }
+
+    /* النوافذ */
+    .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.78); z-index: 50; align-items: center; justify-content: center; padding: 12px; }
+    .modal.open { display: flex; }
+    .modal-card { width: 460px; max-width: 92vw; max-height: 86vh; overflow-y: auto; background: #111a2e; border: 1px solid #334a7a; border-radius: 15px; padding: 14px 18px; }
+    .close-x { float: left; background: #ef4444; color: #fff; border: none; border-radius: 7px; padding: 4px 9px; font-weight: bold; }
+    .row-card { display: flex; justify-content: space-between; align-items: center; background: #0a101f; padding: 8px 12px; border-radius: 10px; margin: 6px 0; font-size: 13px; }
+
+    /* شاشة القتال الأفقية الواسعة */
+    #gameScreen { flex-direction: column; background: #070b14; }
+    .arena-hud { position: fixed; top: 8px; left: 12px; right: 12px; display: flex; justify-content: space-between; align-items: center; z-index: 20; pointer-events: none; }
+    .hud-pill { background: rgba(15,23,42,0.85); border: 1px solid #334155; padding: 5px 12px; border-radius: 10px; font-size: 12px; pointer-events: auto; }
+    #arenaCanvas { width: 100vw; height: 100vh; display: block; }
+
+    .controls-layer { position: fixed; bottom: 14px; left: 18px; right: 18px; display: flex; justify-content: space-between; pointer-events: none; z-index: 25; }
+    .pad-side { display: flex; gap: 12px; pointer-events: auto; align-items: flex-end; }
+    .act-btn { width: 58px; height: 58px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.4); background: rgba(15,23,42,0.72); color: #fff; font-size: 20px; font-weight: bold; }
+  </style>
+</head>
+<body>
+
+<div id="rotateWarning">
+  <h2>📱🔄 دوّر هاتفك بالعرض</h2>
+  <p>اللعبة مصممة للعب الأفقي مثل Free Fire</p>
+</div>
+
+<!-- شاشة الدخول المباشر (إيميل + كلمة مرور + اسم) -->
+<div id="authScreen" class="screen active">
+  <div class="auth-box">
+    <h3 style="margin:4px 0 10px;">🐭🥊 ملاكمة الفئران أونلاين</h3>
+    <input type="email" id="authGmail" placeholder="البريد الإلكتروني (example@gmail.com)" />
+    <div class="auth-row">
+      <input type="password" id="authPass" placeholder="كلمة المرور" />
+      <input type="text" id="authName" placeholder="اسمك داخل اللعبة" />
+    </div>
+    <button class="btn-green" onclick="enterAccount()">الدخول للحساب</button>
+    <small style="color:#94a3b8; display:block; margin-top:6px;">إذا كان الحساب جديداً سيتم إنشاؤه فوراً، وإذا كان موجوداً سيتم فتحه.</small>
+  </div>
+</div>
+
+<!-- شاشة اللوبي -->
+<div id="lobbyScreen" class="screen">
+  <!-- أعلى اليسار: البنر والافتار والاسم -->
+  <div class="lobby-top-left" onclick="openProfileModal()">
+    <div class="avatar-sq" id="uiAvatar">🐭</div>
+    <div>
+      <div id="uiUsername" style="font-weight:bold; font-size:13px;">ملاكم</div>
+      <div style="font-size:10px; color:#cbd5e1;">ID: <span id="uiGameId">00000000</span></div>
+    </div>
+  </div>
+
+  <!-- شريط الإحصائيات واللاعبين المتصلين -->
+  <div class="lobby-top-center">
+    <span>💎 <b id="uiGems">0</b></span>
+    <span>⭐ لفل <b id="uiLevel">1</b></span>
+    <span>🏆 <b id="uiRank">برونز III</b></span>
+    <span>🌐 متصلون: <b id="uiOnlineCount">1</b></span>
+  </div>
+
+  <!-- أعلى اليمين: الأصدقاء والطلبات والإعدادات -->
+  <div class="lobby-top-right">
+    <button class="top-icon" onclick="openAddFriendModal()">➕</button>
+    <button class="top-icon" onclick="openRequestsModal()">📩<span class="dot-count" id="reqCountBadge">0</span></button>
+    <button class="top-icon" onclick="openFriendsModal()">👥</button>
+    <button class="top-icon" onclick="openSettingsModal()">⚙️</button>
+  </div>
+
+  <!-- الفأر الكبير في وسط اللوبي -->
+  <div class="lobby-mouse-stage">
+    <canvas id="lobbyMouseCanvas" width="320" height="280" onclick="toggleEmoteWheel()"></canvas>
+    <small style="color:#94a3b8; font-size:11px;">اضغط على الفأر لعرض الرقصات 💃</small>
+  </div>
+
+  <!-- عجلة الرقصات -->
+  <div id="emoteWheel"></div>
+
+  <!-- زر الأوضاع الجانبي -->
+  <button class="side-modes" onclick="openModal('modesModal')">🎮 الأوضاع</button>
+
+  <!-- أسفل اليسار: الأغراض والمتجر -->
+  <div class="bottom-left-bar">
+    <button class="wardrobe-btn" onclick="openWardrobeModal()">🎒 الأغراض والمتجر</button>
+  </div>
+
+  <!-- أسفل اليمين: اختيار الوضع وزر البدء -->
+  <div class="bottom-right-bar">
+    <select id="modeDropdown" class="mode-pill" onchange="changeModeDropdown()">
+      <option value="1v1">1 ضد 1</option>
+      <option value="ffa_20">20 لاعب الكل ضد بعضهم (تصنيف)</option>
+      <option value="duo_20">20 لاعب كل 2 مع بعض</option>
+      <option value="cs_4v4">4 ضد 4 (تصنيف)</option>
+    </select>
+    <button class="play-btn" onclick="startOnlineSearch()">البدء</button>
+  </div>
+</div>
+
+<!-- مربع العدّاد أثناء البحث عن خصم حقيقي أونلاين -->
+<div id="matchmakingBox">
+  <div style="font-weight:bold; color:#fbbf24;">⏳ جاري البحث عن لاعبين أونلاين...</div>
+  <div style="font-size:20px; margin:4px 0;"><b id="queueTimer">0</b> ثانية</div>
+  <button class="close-x" style="float:none;" onclick="cancelOnlineSearch()">إلغاء</button>
+</div>
+
+<!-- نافذة الملف الشخصي وتغيير الاسم -->
+<div id="profileModal" class="modal">
+  <div class="modal-card">
+    <button class="close-x" onclick="closeModal('profileModal')">✕</button>
+    <h4 style="margin:0 0 8px;">الملف الشخصي</h4>
+    <p style="font-size:13px;">الاسم: <b id="pName"></b> | ID: <b id="pId"></b> | المستوى: <b id="pLvl"></b> | التصنيف: <b id="pRank"></b></p>
+    <label id="renameHint" style="font-size:12px; color:#fbbf24;"></label>
+    <div class="auth-row">
+      <input type="text" id="renameInput" placeholder="الاسم الجديد" />
+      <button class="btn-amber" onclick="submitRename()">تغيير</button>
+    </div>
+  </div>
+</div>
+
+<!-- نافذة الأغراض والمتجر داخل اللعبة -->
+<div id="wardrobeModal" class="modal">
+  <div class="modal-card">
+    <button class="close-x" onclick="closeModal('wardrobeModal')">✕</button>
+    <h4 style="margin:0 0 8px;">🎒 الأغراض والمتجر (رصيدك: <span id="shopGems">0</span> 💎)</h4>
+    <div id="wardrobeItemsContainer"></div>
+  </div>
+</div>
+
+<!-- نافذة الأوضاع -->
+<div id="modesModal" class="modal">
+  <div class="modal-card">
+    <button class="close-x" onclick="closeModal('modesModal')">✕</button>
+    <h4 style="margin:0 0 8px;">🎮 أوضاع اللعب</h4>
+    <div class="row-card" onclick="pickMode('1v1')"><span><b>1 ضد 1</b> (بدون تصنيف)</span><button class="btn-amber">اختيار</button></div>
+    <div class="row-card" onclick="pickMode('ffa_20')"><span><b>20 لاعب الكل ضد بعضهم</b> 🏆 تصنيف</span><button class="btn-amber">اختيار</button></div>
+    <div class="row-card" onclick="pickMode('duo_20')"><span><b>20 لاعب كل 2 مع بعض</b></span><button class="btn-amber">اختيار</button></div>
+    <div class="row-card" onclick="pickMode('cs_4v4')"><span><b>4 ضد 4</b> 🏆 تصنيف</span><button class="btn-amber">اختيار</button></div>
+  </div>
+</div>
+
+<!-- نافذة إضافة صديق -->
+<div id="addFriendModal" class="modal">
+  <div class="modal-card">
+    <button class="close-x" onclick="closeModal('addFriendModal')">✕</button>
+    <h4 style="margin:0 0 8px;">➕ البحث عن لاعب حقيقي بالـ ID</h4>
+    <div class="auth-row">
+      <input type="text" id="searchFriendId" placeholder="أدخل ID اللاعب" />
+      <button class="btn-amber" onclick="searchRealPlayer()">بحث</button>
+    </div>
+    <div id="searchPlayerBox"></div>
+  </div>
+</div>
+
+<!-- نافذة طلبات الصداقة -->
+<div id="requestsModal" class="modal">
+  <div class="modal-card">
+    <button class="close-x" onclick="closeModal('requestsModal')">✕</button>
+    <h4 style="margin:0 0 8px;">📩 طلبات الصداقة الواردة</h4>
+    <div id="realRequestsList"></div>
+  </div>
+</div>
+
+<!-- نافذة الأصدقاء الحقيقيين -->
+<div id="friendsModal" class="modal">
+  <div class="modal-card">
+    <button class="close-x" onclick="closeModal('friendsModal')">✕</button>
+    <h4 style="margin:0 0 8px;">👥 الأصدقاء</h4>
+    <div id="realFriendsList"></div>
+  </div>
+</div>
+
+<!-- نافذة الإعدادات -->
+<div id="settingsModal" class="modal">
+  <div class="modal-card">
+    <button class="close-x" onclick="closeModal('settingsModal')">✕</button>
+    <h4 style="margin:0 0 8px;">⚙️ إعدادات أزرار القتال</h4>
+    <div class="row-card">
+      <span>حجم الأزرار</span>
+      <input type="range" min="48" max="84" value="58" onchange="setControlSize(this.value)" style="width:55%;" />
+    </div>
+  </div>
+</div>
+
+<!-- شاشة المباراة -->
+<div id="gameScreen" class="screen">
+  <div class="arena-hud">
+    <div class="hud-pill">❤️ صحتك: <b id="myHpText">100</b> | 🥊 الخصم: <b id="oppHpText">100</b></div>
+    <div class="hud-pill" id="arenaModeTag">1 ضد 1 أونلاين</div>
+    <button class="btn-amber" style="pointer-events:auto;" onclick="leaveArena()">انسحاب</button>
+  </div>
+  <canvas id="arenaCanvas"></canvas>
+  <div class="controls-layer">
+    <div class="pad-side">
+      <button class="act-btn" ontouchstart="ctrl.left=true" ontouchend="ctrl.left=false" onmousedown="ctrl.left=true" onmouseup="ctrl.left=false">◀</button>
+      <button class="act-btn" ontouchstart="ctrl.right=true" ontouchend="ctrl.right=false" onmousedown="ctrl.right=true" onmouseup="ctrl.right=false">▶</button>
+      <button class="act-btn" ontouchstart="ctrl.run=true" ontouchend="ctrl.run=false" onmousedown="ctrl.run=true" onmouseup="ctrl.run=false">🏃</button>
+    </div>
+    <div class="pad-side">
+      <button class="act-btn" onclick="doEmoteInMatch()">💃</button>
+      <button class="act-btn" onclick="doJump()">⬆️</button>
+      <button class="act-btn" style="background:rgba(220,38,38,0.8);" onclick="doPunch()">🥊</button>
+    </div>
+  </div>
+  </div>
+<script>
+const socket = io();
+let me = null;
+let shopCatalog = {};
+let selectedMode = "1v1";
+let lobbyEmote = null;
+let lobbyAnimFrame = null;
+let queueInterval = null;
+let activeRoomId = null;
+
+const BASE_ITEMS = [
+  { id: "skin_classic", name: "سكن الفأر الرمادي", slot: "skin", price: 0 },
+  { id: "skin_snow", name: "سكن الفأر القطبي", slot: "skin", price: 80 },
+  { id: "skin_shadow", name: "سكن فأر الظل", slot: "skin", price: 100 },
+  { id: "skin_gold", name: "سكن الفأر الذهبي", slot: "skin", price: 180 },
+  { id: "glove_basic", name: "قفازات قياسية", slot: "glove", price: 0 },
+  { id: "glove_red", name: "قفازات اللهب", slot: "glove", price: 70 },
+  { id: "glove_gold", name: "قفازات البطولة الذهبية", slot: "glove", price: 150 },
+  { id: "shirt_basic", name: "بدون تريكو", slot: "shirt", price: 0 },
+  { id: "shirt_red", name: "تريكو الملاكم الأحمر", slot: "shirt", price: 50 },
+  { id: "shirt_blue", name: "تريكو البرق الأزرق", slot: "shirt", price: 50 },
+  { id: "pants_basic", name: "شورت أساسي", slot: "pants", price: 0 },
+  { id: "pants_dark", name: "سروال الحلبة الأسود", slot: "pants", price: 45 },
+  { id: "pants_gold", name: "سروال الأبطال الذهبي", slot: "pants", price: 90 },
+  { id: "shoes_basic", name: "حذاء عادي", slot: "shoes", price: 0 },
+  { id: "shoes_speed", name: "حذاء السرعة", slot: "shoes", price: 60 },
+  { id: "head_none", name: "رأس بدون إضافة", slot: "head", price: 0 },
+  { id: "head_band", name: "عصابة المقاتل", slot: "head", price: 40 },
+  { id: "head_crown", name: "تاج الملك", slot: "head", price: 120 },
+  { id: "face_none", name: "وجه بدون إضافة", slot: "face", price: 0 },
+  { id: "face_glasses", name: "نظارة القتال", slot: "face", price: 65 },
+  { id: "emote_wave", name: "رقصة التحية", slot: "emote", price: 0 },
+  { id: "emote_dance", name: "رقصة النصر", slot: "emote", price: 60 },
+  { id: "emote_flex", name: "رقصة استعراض العضلات", slot: "emote", price: 80 },
+  { id: "emote_spin", name: "رقصة الدوران السريع", slot: "emote", price: 100 }
+];
+
+function showScreen(id) {
+  document.querySelectorAll(".screen").forEach(s => s.classList.remove("active"));
+  document.getElementById(id).classList.add("active");
+}
+function openModal(id) { document.getElementById(id).classList.add("open"); }
+function closeModal(id) { document.getElementById(id).classList.remove("open"); }
+
+async function enterAccount() {
+  const gmail = document.getElementById("authGmail").value.trim();
+  const password = document.getElementById("authPass").value.trim();
+  const username = document.getElementById("authName").value.trim();
+
+  const res = await fetch("/api/auth/enter", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ gmail, password, username })
+  });
+  const data = await res.json();
+  if (!res.ok) return alert(data.error);
+
+  me = data.user;
+  shopCatalog = data.catalog || {};
+  registerSocketPresence();
+  updateLobbyHeader();
+  showScreen("lobbyScreen");
+  startLobbyAnimation();
+}
+
+function registerSocketPresence() {
+  if (!me) return;
+  socket.emit("register_online", {
+    game_id: me.game_id,
+    username: me.username,
+    appearance: getAppearanceObj(me)
+  });
+}
+
+function getAppearanceObj(u) {
+  return {
+    skin: u.skin, glove: u.glove, shirt: u.shirt,
+    pants: u.pants, shoes: u.shoes, head: u.head, face: u.face
+  };
+}
+
+socket.on("online_count", d => {
+  document.getElementById("uiOnlineCount").innerText = d.count;
+});
+
+socket.on("team_invite", d => {
+  if (confirm(`📩 اللاعب ${d.from_username} (${d.from_id}) يدعوك للانضمام إلى فريقه! هل تقبل؟`)) {
+    alert("انضممت إلى الفريق! اضغط البدء للدخول معاً.");
+  }
+});
+
+function updateLobbyHeader() {
+  document.getElementById("uiUsername").innerText = me.username;
+  document.getElementById("uiGameId").innerText = me.game_id;
+  document.getElementById("uiGems").innerText = me.gems;
+  document.getElementById("uiLevel").innerText = me.level;
+  document.getElementById("uiRank").innerText = me.rank_name;
+  document.getElementById("reqCountBadge").innerText = (me.requests || []).length;
+}
+
+function openProfileModal() {
+  document.getElementById("pName").innerText = me.username;
+  document.getElementById("pId").innerText = me.game_id;
+  document.getElementById("pLvl").innerText = me.level;
+  document.getElementById("pRank").innerText = me.rank_name;
+  document.getElementById("renameHint").innerText = me.free_name_used
+    ? "تغيير الاسم يكلف 120 جوهرة 💎"
+    : "تغيير الاسم لأول مرة مجاناً 🎁";
+  openModal("profileModal");
+}
+
+async function submitRename() {
+  const username = document.getElementById("renameInput").value.trim();
+  const res = await fetch("/api/user/rename", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ game_id: me.game_id, username })
+  });
+  const data = await res.json();
+  if (!res.ok) return alert(data.error);
+  me = data.user;
+  updateLobbyHeader();
+  openProfileModal();
+}
+
+function openWardrobeModal() {
+  document.getElementById("shopGems").innerText = me.gems;
+  const container = document.getElementById("wardrobeItemsContainer");
+  container.innerHTML = BASE_ITEMS.map(item => {
+    const isOwned = me.owned.includes(item.id);
+    const isEquipped = Object.values(getAppearanceObj(me)).includes(item.id);
+    let btnLabel = isEquipped ? "مُجهّز ✅" : (isOwned ? "تجهيز" : `شراء (${item.price} 💎)`);
+    return `
+      <div class="row-card">
+        <span><b>${item.name}</b></span>
+        <button class="btn-amber" onclick="buyOrEquip('${item.slot}', '${item.id}')">${btnLabel}</button>
+      </div>
+    `;
+  }).join("");
+  openModal("wardrobeModal");
+}
+
+async function buyOrEquip(slot, item_id) {
+  const res = await fetch("/api/shop/buy_or_equip", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ game_id: me.game_id, slot, item_id })
+  });
+  const data = await res.json();
+  if (!res.ok) return alert(data.error);
+  me = data.user;
+  updateLobbyHeader();
+  registerSocketPresence();
+  openWardrobeModal();
+}
+
+function toggleEmoteWheel() {
+  const wheel = document.getElementById("emoteWheel");
+  if (wheel.classList.contains("show")) {
+    wheel.classList.remove("show");
+    return;
+  }
+  const ownedEmotes = BASE_ITEMS.filter(i => i.slot === "emote" && me.owned.includes(i.id));
+  wheel.innerHTML = ownedEmotes.map(em => `
+    <button class="btn-amber" onclick="playLobbyEmote('${em.id}')">${em.name}</button>
+  `).join("");
+  wheel.classList.add("show");
+}
+
+function playLobbyEmote(emoteId) {
+  lobbyEmote = { id: emoteId, timer: 120 };
+  document.getElementById("emoteWheel").classList.remove("show");
+}
+
+function pickMode(m) {
+  selectedMode = m;
+  document.getElementById("modeDropdown").value = m;
+  closeModal("modesModal");
+}
+
+function changeModeDropdown() {
+  selectedMode = document.getElementById("modeDropdown").value;
+}
+
+function openAddFriendModal() {
+  document.getElementById("searchPlayerBox").innerHTML = "";
+  openModal("addFriendModal");
+}
+
+async function searchRealPlayer() {
+  const target_id = document.getElementById("searchFriendId").value.trim();
+  const res = await fetch("/api/friends/action", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ game_id: me.game_id, target_id, action: "search" })
+  });
+  const data = await res.json();
+  const box = document.getElementById("searchPlayerBox");
+  if (!res.ok) {
+    box.innerHTML = `<p style="color:#f87171;">${data.error}</p>`;
+    return;
+  }
+  const p = data.player;
+  box.innerHTML = `
+    <div class="row-card">
+      <div><b>${p.username}</b> (لفل ${p.level} | ${p.rank_name})<br><small>${p.online ? '🟢 متصل الآن' : '⚪ غير متصل'}</small></div>
+      <button class="btn-amber" onclick="sendRealFriendRequest('${p.game_id}')">إرسال طلب صداقة</button>
+    </div>
+  `;
+}
+
+async function sendRealFriendRequest(target_id) {
+  const res = await fetch("/api/friends/action", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ game_id: me.game_id, target_id, action: "send_request" })
+  });
+  if (res.ok) alert("تم إرسال طلب الصداقة للاعب الحقيقي ✅");
+}
+
+function openRequestsModal() {
+  const box = document.getElementById("realRequestsList");
+  const reqs = me.requests || [];
+  if (reqs.length === 0) {
+    box.innerHTML = "<p style='color:#94a3b8;'>لا توجد طلبات صداقة حالياً.</p>";
+  } else {
+    box.innerHTML = reqs.map(r => `
+      <div class="row-card">
+        <span><b>${r.username}</b> (ID: ${r.game_id})</span>
+        <div>
+          <button class="btn-amber" onclick="respondFriendReq('${r.game_id}', 'accept')">قبول</button>
+          <button class="close-x" style="float:none;" onclick="respondFriendReq('${r.game_id}', 'reject')">رفض</button>
+        </div>
+      </div>
+    `).join("");
+  }
+  openModal("requestsModal");
+}
+
+async function respondFriendReq(target_id, action) {
+  const res = await fetch("/api/friends/action", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ game_id: me.game_id, target_id, action })
+  });
+  const data = await res.json();
+  if (res.ok) {
+    me = data.user;
+    updateLobbyHeader();
+    openRequestsModal();
+  }
+}
+
+function openFriendsModal() {
+  const box = document.getElementById("realFriendsList");
+  const fl = me.friends || [];
+  if (fl.length === 0) {
+    box.innerHTML = "<p style='color:#94a3b8;'>ليس لديك أصدقاء مضافون بعد. أضف أصدقاءك الحقيقيين عبر الـ ID.</p>";
+  } else {
+    box.innerHTML = fl.map(f => `
+      <div class="row-card">
+        <div>
+          <b>${f.username}</b> (${f.rank_name})<br>
+          <small style="color:${f.online ? '#4ade80' : '#94a3b8'};">${f.online ? '🟢 متصل الآن' : '⚪ غير متصل'}</small>
+        </div>
+        ${f.online ? `<button class="btn-amber" onclick="inviteFriendOnline('${f.game_id}')">دعوة للفريق</button>` : ''}
+      </div>
+    `).join("");
+  }
+  openModal("friendsModal");
+}
+
+function inviteFriendOnline(target_id) {
+  socket.emit("invite_friend", { target_id, from_username: me.username, from_id: me.game_id });
+  alert("تم إرسال دعوة الفريق للاعب المتصل ✅");
+}
+
+function openSettingsModal() { openModal("settingsModal"); }
+function setControlSize(v) {
+  document.querySelectorAll(".act-btn").forEach(b => { b.style.width = v + "px"; b.style.height = v + "px"; });
+}
+
+/* ================= رسم فأر كبير ومرن يواجهك بوجهه في اللوبي ويكبر في الحلبة ================= */
+function drawRealisticMouse(ctx, x, y, scale, app, state) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+
+  const t = performance.now() * 0.006;
+  const breathe = Math.sin(t) * 2.5;
+  const walkSwing = state.moving ? Math.sin(t * 2.4) * 10 : 0;
+  const emoteType = state.emote || null;
+
+  if (emoteType === "emote_spin") {
+    ctx.rotate(Math.sin(t * 3) * 0.35);
+  } else if (emoteType === "emote_dance") {
+    ctx.translate(Math.sin(t * 3) * 12, -Math.abs(Math.cos(t * 3)) * 10);
+  }
+
+  const furColors = {
+    skin_snow: ["#f8fafc", "#cbd5e1"],
+    skin_shadow: ["#475569", "#1e293b"],
+    skin_gold: ["#fde047", "#ca8a04"],
+    skin_classic: ["#cbd5e1", "#64748b"]
+  };
+  const [furLight, furDark] = furColors[app.skin] || furColors.skin_classic;
+
+  const gloveColors = {
+    glove_red: "#ef4444",
+    glove_gold: "#facc15",
+    glove_basic: "#dc2626"
+  };
+  const gloveCol = gloveColors[app.glove] || "#dc2626";
+
+  // ظل على الأرض
+  ctx.fillStyle = "rgba(0,0,0,0.35)";
+  ctx.beginPath();
+  ctx.ellipse(0, 68, 34, 9, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // الذيل الطويل المرن خلف الفأر
+  ctx.strokeStyle = "#f472b6";
+  ctx.lineWidth = 5;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(0, 32);
+  ctx.bezierCurveTo(38, 35 + Math.sin(t) * 10, 52, 5, 36, -15 + Math.cos(t) * 8);
+  ctx.stroke();
+
+  // الأرجل والأحذية
+  const shoeCol = app.shoes === "shoes_speed" ? "#38bdf8" : "#1e293b";
+  ctx.fillStyle = shoeCol;
+  ctx.beginPath();
+  ctx.ellipse(-15, 62 + walkSwing * 0.4, 14, 8, 0, 0, Math.PI * 2);
+  ctx.ellipse(15, 62 - walkSwing * 0.4, 14, 8, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // السروال
+  const pantsCol = app.pants === "pants_gold" ? "#eab308" : (app.pants === "pants_dark" ? "#0f172a" : "#334155");
+  ctx.fillStyle = pantsCol;
+  ctx.beginPath();
+  ctx.roundRect(-22, 26, 44, 28, 10);
+  ctx.fill();
+
+  // الجذع العضلي / التريكو (مواجه لك مباشرة)
+  const torsoGrad = ctx.createRadialGradient(0, 4, 6, 0, 8, 32);
+  if (app.shirt === "shirt_red") {
+    torsoGrad.addColorStop(0, "#f87171"); torsoGrad.addColorStop(1, "#b91c1c");
+  } else if (app.shirt === "shirt_blue") {
+    torsoGrad.addColorStop(0, "#60a5fa"); torsoGrad.addColorStop(1, "#1d4ed8");
+  } else {
+    torsoGrad.addColorStop(0, furLight); torsoGrad.addColorStop(1, furDark);
+  }
+  ctx.fillStyle = torsoGrad;
+  ctx.beginPath();
+  ctx.ellipse(0, 6 + breathe * 0.4, 26, 25, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // الأذنان الكبيرتان المواجهتان للأمام
+  ctx.fillStyle = furDark;
+  ctx.beginPath();
+  ctx.arc(-24, -44 + breathe, 16, 0, Math.PI * 2);
+  ctx.arc(24, -44 + breathe, 16, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = "#fda4af";
+  ctx.beginPath();
+  ctx.arc(-24, -44 + breathe, 9, 0, Math.PI * 2);
+  ctx.arc(24, -44 + breathe, 9, 0, Math.PI * 2);
+  ctx.fill();
+
+  // الرأس المواجه لك بوجهه الكامل
+  const headGrad = ctx.createRadialGradient(-4, -26 + breathe, 5, 0, -22 + breathe, 28);
+  headGrad.addColorStop(0, furLight);
+  headGrad.addColorStop(1, furDark);
+  ctx.fillStyle = headGrad;
+  ctx.beginPath();
+  ctx.ellipse(0, -22 + breathe, 26, 22, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // العينان المعبّرتان المواجهتان لك
+  ctx.fillStyle = "#fff";
+  ctx.beginPath();
+  ctx.ellipse(-9, -26 + breathe, 5.5, 6.5, 0, 0, Math.PI * 2);
+  ctx.ellipse(9, -26 + breathe, 5.5, 6.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = "#090d16";
+  ctx.beginPath();
+  ctx.arc(-8.5, -25 + breathe, 3, 0, Math.PI * 2);
+  ctx.arc(8.5, -25 + breathe, 3, 0, Math.PI * 2);
+  ctx.fill();
+
+  // الخطم والأنف الوردي في منتصف الوجه
+  ctx.fillStyle = "#fb7185";
+  ctx.beginPath();
+  ctx.ellipse(0, -15 + breathe, 6, 4.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // شوارب الفأر على الجانبين
+  ctx.strokeStyle = "#f8fafc";
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(-14, -15 + breathe); ctx.lineTo(-32, -19 + breathe);
+  ctx.moveTo(-14, -12 + breathe); ctx.lineTo(-32, -11 + breathe);
+  ctx.moveTo(14, -15 + breathe);  ctx.lineTo(32, -19 + breathe);
+  ctx.moveTo(14, -12 + breathe);  ctx.lineTo(32, -11 + breathe);
+  ctx.stroke();
+
+  // إضافات الوجه والرأس
+  if (app.face === "face_glasses") {
+    ctx.strokeStyle = "#38bdf8";
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(-17, -32 + breathe, 14, 10);
+    ctx.strokeRect(3, -32 + breathe, 14, 10);
+  }
+  if (app.head === "head_crown") {
+    ctx.fillStyle = "#facc15";
+    ctx.beginPath();
+    ctx.moveTo(-14, -42 + breathe); ctx.lineTo(-16, -56 + breathe); ctx.lineTo(-5, -48 + breathe);
+    ctx.lineTo(0, -59 + breathe); ctx.lineTo(5, -48 + breathe); ctx.lineTo(16, -56 + breathe); ctx.lineTo(14, -42 + breathe);
+    ctx.closePath(); ctx.fill();
+  } else if (app.head === "head_band") {
+    ctx.fillStyle = "#ef4444";
+    ctx.fillRect(-23, -36 + breathe, 46, 6);
+  }
+
+  // قفازات الملاكمة الكبيرة (تتحرك بمرونة عند اللكمة أو الرقصة)
+  const punchOffset = state.punching ? 22 : 0;
+  const flexLift = emoteType === "emote_flex" ? -18 : (emoteType === "emote_wave" ? Math.sin(t * 5) * 14 - 14 : 0);
+
+  ctx.fillStyle = gloveCol;
+  ctx.beginPath();
+  ctx.arc(-30 - punchOffset * 0.4, 8 + breathe + flexLift, 14, 0, Math.PI * 2);
+  ctx.arc(30 + punchOffset, 8 + breathe, 14, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+}
+
+function startLobbyAnimation() {
+  if (lobbyAnimFrame) cancelAnimationFrame(lobbyAnimFrame);
+  function renderLobby() {
+    const c = document.getElementById("lobbyMouseCanvas");
+    const ctx = c.getContext("2d");
+    ctx.clearRect(0, 0, c.width, c.height);
+    let activeEmote = null;
+    if (lobbyEmote && lobbyEmote.timer > 0) {
+      activeEmote = lobbyEmote.id;
+      lobbyEmote.timer--;
+    }
+    // حجم كبير في وسط اللوبي ومواجه لك بوجهه
+    drawRealisticMouse(ctx, 160, 155, 1.55, getAppearanceObj(me), { moving: false, punching: false, emote: activeEmote });
+    lobbyAnimFrame = requestAnimationFrame(renderLobby);
+  }
+  renderLobby();
+}
+
+/* ================= نظام المطابقة الأونلاين والحلبة الواسعة ================= */
+function startOnlineSearch() {
+  let sec = 0;
+  document.getElementById("queueTimer").innerText = "0";
+  document.getElementById("matchmakingBox").classList.add("open");
+  socket.emit("join_matchmaking", { game_id: me.game_id, mode: selectedMode });
+
+  if (queueInterval) clearInterval(queueInterval);
+  queueInterval = setInterval(() => {
+    sec++;
+    document.getElementById("queueTimer").innerText = sec;
+  }, 1000);
+}
+
+function cancelOnlineSearch() {
+  clearInterval(queueInterval);
+  document.getElementById("matchmakingBox").classList.remove("open");
+  socket.emit("cancel_matchmaking", { game_id: me.game_id });
+}
+
+socket.on("match_found", data => {
+  clearInterval(queueInterval);
+  document.getElementById("matchmakingBox").classList.remove("open");
+  activeRoomId = data.room_id;
+
+  const mySlot = data.players.find(p => p.game_id === me.game_id);
+  const oppSlot = data.players.find(p => p.game_id !== me.game_id);
+  launchArena(mySlot, oppSlot);
+});
+
+let ctrl = { left: false, right: false, run: false };
+let myBoxer = null;
+let oppBoxer = null;
+let arenaLoopId = null;
+
+function launchArena(myInit, oppInit) {
+  cancelAnimationFrame(lobbyAnimFrame);
+  showScreen("gameScreen");
+  const canvas = document.getElementById("arenaCanvas");
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+
+  const groundY = canvas.height - 95;
+  myBoxer = {
+    x: myInit.x, y: groundY, vy: 0, hp: 100,
+    punchTimer: 0, emoteTimer: 0, app: getAppearanceObj(me)
+  };
+  oppBoxer = {
+    x: oppInit.x, y: groundY, hp: 100, username: oppInit.username,
+    punchTimer: 0, emoteTimer: 0, moving: false, app: oppInit.appearance
+  };
+
+  document.getElementById("arenaModeTag").innerText = `${selectedMode} أونلاين ضد ${oppBoxer.username}`;
+  if (arenaLoopId) cancelAnimationFrame(arenaLoopId);
+  arenaLoop();
+}
+
+socket.on("opponent_sync", d => {
+  if (!oppBoxer) return;
+  oppBoxer.x = d.x;
+  oppBoxer.y = d.y;
+  oppBoxer.moving = d.moving;
+  oppBoxer.punchTimer = d.punching ? 8 : 0;
+  oppBoxer.emoteTimer = d.emoting ? 60 : 0;
+});
+
+socket.on("opponent_hit", d => {
+  if (!myBoxer) return;
+  myBoxer.hp = Math.max(0, myBoxer.hp - (d.damage || 12));
+});
+
+function doJump() {
+  const groundY = document.getElementById("arenaCanvas").height - 95;
+  if (myBoxer && myBoxer.y >= groundY - 2) myBoxer.vy = -15;
+}
+
+function doEmoteInMatch() {
+  if (myBoxer) myBoxer.emoteTimer = 90;
+}
+
+function doPunch() {
+  if (!myBoxer || !oppBoxer) return;
+  myBoxer.punchTimer = 10;
+  const dmg = me.glove === "glove_gold" ? 24 : (me.glove === "glove_red" ? 18 : 13);
+  if (Math.abs(myBoxer.x - oppBoxer.x) < 110 && Math.abs(myBoxer.y - oppBoxer.y) < 70) {
+    oppBoxer.hp = Math.max(0, oppBoxer.hp - dmg);
+    socket.emit("player_hit", { room_id: activeRoomId, damage: dmg });
+  }
+}
+
+function arenaLoop() {
+  const canvas = document.getElementById("arenaCanvas");
+  const ctx = canvas.getContext("2d");
+  const groundY = canvas.height - 95;
+  const worldWidth = 2400; // حلبة واسعة تقدر تبعد فيها للبعيد
+
+  const speed = ctrl.run ? 8.5 : 5;
+  const moving = ctrl.left || ctrl.right;
+  if (ctrl.left) myBoxer.x -= speed;
+  if (ctrl.right) myBoxer.x += speed;
+  myBoxer.x = Math.max(60, Math.min(worldWidth - 60, myBoxer.x));
+
+  myBoxer.y += myBoxer.vy;
+  myBoxer.vy += 0.75;
+  if (myBoxer.y > groundY) { myBoxer.y = groundY; myBoxer.vy = 0; }
+  if (myBoxer.punchTimer > 0) myBoxer.punchTimer--;
+  if (myBoxer.emoteTimer > 0) myBoxer.emoteTimer--;
+
+  // إرسال حركتك الحية للخصم الأونلاين
+  socket.emit("player_sync", {
+    room_id: activeRoomId,
+    x: myBoxer.x,
+    y: myBoxer.y,
+    moving,
+    punching: myBoxer.punchTimer > 0,
+    emoting: myBoxer.emoteTimer > 0
+  });
+
+  // كا  
