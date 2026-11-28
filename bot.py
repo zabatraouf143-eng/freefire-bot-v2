@@ -558,7 +558,7 @@ def api_request_reward_code():
 
 
 def serialize_user(row):
-    return {
+    return {}
         "game_id": row["game_id"],
         "gmail": row["gmail"],
         "username": row["username"],
