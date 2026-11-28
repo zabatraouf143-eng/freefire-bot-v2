@@ -974,4 +974,28 @@ def api_match_queue():
         return jsonify({"matched": True, "room_id": room_id})
 
     c.execute(
-        "INSERT OR REPLACE INTO matchmaking_queue (game_id, username, mode, joined_at, room_id) VAL 
+        "INSERT OR REPLACE INTO matchmaking_queue (game_id, username, mode, joined_at, room_id) VALUES (?, ?, ?, ?, '')",
+        (game_id, u["username"], mode, now)
+    )
+
+    c.execute(
+        "SELECT * FROM matchmaking_queue WHERE mode = ? AND game_id != ? AND room_id = '' ORDER BY joined_at ASC LIMIT 1",
+        (mode, game_id)
+    )
+    opponent = c.fetchone()
+
+    if opponent:
+        room_id = "ROOM-" + secrets.token_hex(4).upper()
+        c.execute("""
+            INSERT INTO live_rooms (room_id, mode, created_at, player1_id, player1_name, player2_id, player2_name)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+        """, (room_id, mode, now, u["game_id"], u["username"], opponent["game_id"], opponent["username"]))
+        c.execute("UPDATE matchmaking_queue SET room_id = ? WHERE game_id IN (?, ?)", (room_id, u["game_id"], opponent["game_id"]))
+        conn.commit()
+        conn.close()
+        return jsonify({"matched": True, "room_id": room_id})
+
+    conn.commit()
+    conn.close()
+    return jsonify({"matched": False, "waiting_seconds": 0})
+    
