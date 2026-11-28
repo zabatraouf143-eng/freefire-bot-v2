@@ -1,0 +1,875 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>ملاكمة الفئران أونلاين</title>
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; font-family: sans-serif; }
+    html, body { margin: 0; padding: 0; width: 100vw; height: 100vh; overflow: hidden; background: #090d18; color: #fff; }
+
+    /* توجيه الشاشة للوضع المائل عند توفر الإمكانية */
+    .screen { display: none; width: 100vw; height: 100vh; position: relative; }
+    .active { display: flex; }
+
+    /* شاشة الدخول بالإيميل وكلمة المرور والاسم */
+    #authScreen { align-items: center; justify-content: center; background: radial-gradient(circle at top, #1b2a4a, #090d18 75%); }
+    .auth-box { width: 92%; max-width: 390px; background: #121b2e; border: 1px solid #2b3f6b; border-radius: 18px; padding: 20px; text-align: center; }
+    .auth-box input { width: 100%; padding: 11px; margin: 7px 0; border-radius: 10px; border: 1px solid #354d80; background: #090e1a; color: #fff; font-size: 15px; }
+    .login-btn { width: 100%; padding: 12px; margin-top: 10px; border-radius: 12px; border: none; background: #22c55e; color: #05140a; font-weight: 900; font-size: 16px; }
+
+    /* اللوبي الأفقي */
+    #lobbyScreen { flex-direction: row; align-items: center; justify-content: center; background: radial-gradient(circle at center, #1e2f54, #090d18 80%); }
+
+    /* أعلى اليسار: البنر والافتار والاسم */
+    .top-left-card { position: fixed; top: 10px; left: 12px; z-index: 15; display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 14px; background: linear-gradient(90deg, rgba(245,158,11,0.25), rgba(18,27,46,0.95)); border: 1px solid #f59e0b; }
+    .top-avatar { width: 42px; height: 42px; border-radius: 12px; background: #f59e0b; color: #090d18; display: flex; align-items: center; justify-content: center; font-size: 20px; font-weight: bold; }
+    .top-name-wrap small { display: block; color: #cbd5e1; font-size: 11px; }
+
+    /* أعلى اليمين: إضافة صديق، طلبات، أصدقاء، إعدادات */
+    .top-right-bar { position: fixed; top: 10px; right: 12px; z-index: 15; display: flex; gap: 8px; }
+    .tool-btn { width: 42px; height: 42px; border-radius: 12px; border: 1px solid #385085; background: rgba(18,27,46,0.92); color: #fff; font-size: 18px; display: flex; align-items: center; justify-content: center; position: relative; }
+    .badge { position: absolute; top: -4px; left: -4px; background: #ef4444; color: #fff; font-size: 10px; padding: 2px 5px; border-radius: 999px; }
+
+    /* شريط الجواهر واللفل والتصنيف */
+    .hud-stats { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 14; display: flex; gap: 10px; background: rgba(15,23,42,0.85); border: 1px solid #2b3f6b; padding: 6px 14px; border-radius: 999px; font-size: 13px; }
+
+    /* الفأر الكبير في وسط الشاشة */
+    .center-fighter { display: flex; flex-direction: column; align-items: center; justify-content: center; }
+    #lobbyCanvas { width: 320px; height: 250px; }
+    .dance-hint { font-size: 12px; color: #fbbf24; margin-top: 2px; }
+
+    /* زر الأوضاع في جانب الشاشة */
+    .modes-side-btn { position: fixed; right: 14px; top: 48%; transform: translateY(-50%); z-index: 15; padding: 12px; border-radius: 14px; border: none; background: #2563eb; color: #fff; font-weight: bold; font-size: 13px; }
+
+    /* أسفل اليسار: الأغراض */
+    .wardrobe-btn { position: fixed; bottom: 14px; left: 14px; z-index: 15; padding: 12px 18px; border-radius: 14px; border: none; background: #8b5cf6; color: #fff; font-weight: bold; font-size: 14px; }
+
+    /* أسفل اليمين: اختيار الوضع وزر البدء */
+    .play-cluster { position: fixed; bottom: 14px; right: 14px; z-index: 15; display: flex; align-items: center; gap: 8px; }
+    .mode-select { padding: 10px; border-radius: 12px; background: #131c31; color: #fff; border: 1px solid #385085; font-size: 13px; }
+    .start-btn { padding: 13px 26px; border-radius: 14px; border: none; background: #22c55e; color: #05140a; font-weight: 900; font-size: 17px; }
+
+    /* عداد البحث عن لاعب حقيقي أونلاين */
+    .matchmaking-overlay { display: none; position: fixed; inset: 0; background: rgba(6,10,20,0.9); z-index: 40; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+    .matchmaking-overlay.open { display: flex; }
+    .timer-box { width: 104px; height: 104px; border-radius: 50%; border: 4px solid #22c55e; display: flex; align-items: center; justify-content: center; font-size: 28px; font-weight: 900; color: #4ade80; margin: 14px 0; }
+
+    /* النوافذ المنبثقة */
+    .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.78); z-index: 30; align-items: center; justify-content: center; padding: 14px; }
+    .modal.open { display: flex; }
+    .modal-panel { width: 100%; max-width: 460px; max-height: 86vh; overflow-y: auto; background: #121b2e; border: 1px solid #334a7a; border-radius: 16px; padding: 16px; }
+    .close-x { float: left; background: #ef4444; color: #fff; border: none; border-radius: 8px; padding: 5px 10px; font-weight: bold; }
+    .row-card { display: flex; justify-content: space-between; align-items: center; background: #0b1120; padding: 10px; border-radius: 10px; margin: 7px 0; }
+    .mini-btn { padding: 7px 12px; border-radius: 9px; border: none; background: #f59e0b; color: #000; font-weight: bold; font-size: 12px; }
+    select, input { padding: 9px; border-radius: 9px; border: 1px solid #354d80; background: #090e1a; color: #fff; }
+
+    /* شاشة القتال */
+    #gameScreen { flex-direction: column; justify-content: flex-start; background: #090d18; }
+    .battle-hud { width: 100%; padding: 7px 14px; background: #121b2e; display: flex; justify-content: space-between; align-items: center; font-size: 13px; border-bottom: 1px solid #283c66; }
+    #arenaCanvas { width: 100vw; height: 74vh; display: block; }
+    .pad-layer { position: fixed; bottom: 10px; left: 0; right: 0; display: flex; justify-content: space-between; padding: 0 16px; pointer-events: none; z-index: 20; }
+    .pad-side { display: flex; gap: 10px; pointer-events: auto; }
+    .ctrl-pad { border: 2px solid rgba(255,255,255,0.4); color: #fff; background: rgba(30,41,59,0.82); font-weight: bold; display: flex; align-items: center; justify-content: center; }
+  </style>
+</head>
+<body>
+
+<!-- شاشة الدخول -->
+<div id="authScreen" class="screen active">
+  <div class="auth-box">
+    <h2>🐭🥊 ملاكمة الفئران أونلاين</h2>
+    <input type="email" id="loginEmail" placeholder="البريد الإلكتروني (الإيميل)" />
+    <input type="password" id="loginPassword" placeholder="كلمة المرور" />
+    <input type="text" id="loginUsername" placeholder="الاسم داخل اللعبة" />
+    <button class="login-btn" onclick="loginGame()">الدخول للحساب</button>
+  </div>
+</div>
+
+<!-- شاشة اللوبي -->
+<div id="lobbyScreen" class="screen">
+  <div class="top-left-card" onclick="openProfileModal()">
+    <div class="top-avatar" id="lobbyAvatarIcon">🐭</div>
+    <div class="top-name-wrap">
+      <span id="lobbyName" style="font-weight:bold;">ملاكم</span>
+      <small>ID: <span id="lobbyId">00000000</span></small>
+    </div>
+  </div>
+
+  <div class="hud-stats">
+    <span>💎 <b id="lobbyGems">0</b></span>
+    <span>⭐ لفل <b id="lobbyLevel">1</b></span>
+    <span>🏆 <b id="lobbyRank">برونز III</b></span>
+  </div>
+
+  <div class="top-right-bar">
+    <button class="tool-btn" onclick="openAddFriendModal()" title="إضافة صديق">➕</button>
+    <button class="tool-btn" onclick="openRequestsModal()" title="طلبات الصداقة">📩<span class="badge" id="reqCount">0</span></button>
+    <button class="tool-btn" onclick="openFriendsModal()" title="الأصدقاء">👥</button>
+    <button class="tool-btn" onclick="openSettingsModal()" title="الإعدادات">⚙️</button>
+  </div>
+
+  <div class="center-fighter">
+    <canvas id="lobbyCanvas" width="320" height="250" onclick="triggerLobbyDance()"></canvas>
+    <div class="dance-hint">اضغط على الفأر لتنفيذ الرقصة المشتراة 💃🥊</div>
+  </div>
+
+  <button class="modes-side-btn" onclick="openModesModal()">🎮 الأوضاع</button>
+  <button class="wardrobe-btn" onclick="openWardrobeModal()">🎒 الأغراض والمتجر</button>
+
+  <div class="play-cluster">
+    <select id="quickModeSelect" class="mode-select" onchange="setSelectedMode(this.value)">
+      <option value="1v1">1 ضد 1</option>
+      <option value="ffa_20">20 لاعب الكل ضد بعضهم (تصنيف)</option>
+      <option value="duo_20">20 لاعب كل 2 مع بعض</option>
+      <option value="cs_4v4">4 ضد 4 (تصنيف)</option>
+    </select>
+    <button class="start-btn" onclick="startMatchmaking()">▶ بدء</button>
+  </div>
+</div>
+
+<!-- نافذة عداد الانتظار للعب أونلاين -->
+<div id="matchmakingOverlay" class="matchmaking-overlay">
+  <h3>🔍 جاري البحث عن لاعب أونلاين...</h3>
+  <div class="timer-box" id="matchTimerText">0s</div>
+  <p id="matchStatusHint" style="color:#cbd5e1;">الوضع: 1 ضد 1</p>
+  <button class="close-x" style="float:none; padding:10px 18px;" onclick="cancelMatchmaking()">إلغاء البحث</button>
+</div>
+
+<!-- نافذة الملف الشخصي وتغيير الاسم -->
+<div id="profileModal" class="modal">
+  <div class="modal-panel">
+    <button class="close-x" onclick="closeModal('profileModal')">✕</button>
+    <h3>الملف الشخصي</h3>
+    <p>الاسم: <b id="profName"></b> | ID: <b id="profId"></b></p>
+    <p>المستوى: <b id="profLevel"></b> | التصنيف: <b id="profRank"></b> | الجواهر: <b id="profGems"></b></p>
+    <p id="renameCostText" style="color:#fbbf24; font-size:13px;"></p>
+    <input type="text" id="renameInput" placeholder="اكتب الاسم الجديد" />
+    <button class="mini-btn" style="width:100%; padding:10px;" onclick="submitRename()">تغيير الاسم</button>
+  </div>
+</div>
+
+<!-- نافذة الأغراض وشراء وتجهيز السكنات والملابس والرقصات من داخل اللعبة -->
+<div id="wardrobeModal" class="modal">
+  <div class="modal-panel">
+    <button class="close-x" onclick="closeModal('wardrobeModal')">✕</button>
+    <h3>🎒 الأغراض والرقصات (شراء وتجهيز من اللعبة)</h3>
+    <div id="shopItemsContainer"></div>
+  </div>
+</div>
+
+<!-- نافذة الأوضاع -->
+<div id="modesModal" class="modal">
+  <div class="modal-panel">
+    <button class="close-x" onclick="closeModal('modesModal')">✕</button>
+    <h3>🎮 اختيار وضع اللعب</h3>
+    <div class="row-card" onclick="selectAndCloseMode('1v1')">
+      <div><b>1 ضد 1</b><br><small style="color:#94a3b8;">مواجهة ثنائية مباشرة</small></div>
+      <span class="mini-btn">اختيار</span>
+    </div>
+    <div class="row-card" onclick="selectAndCloseMode('ffa_20')">
+      <div><b>20 لاعب الكل ضد بعضهم</b><br><small style="color:#f87171;">يوجد تصنيف 🏆</small></div>
+      <span class="mini-btn">اختيار</span>
+    </div>
+    <div class="row-card" onclick="selectAndCloseMode('duo_20')">
+      <div><b>20 لاعب كل 2 مع بعض</b><br><small style="color:#94a3b8;">فرق ثنائية</small></div>
+      <span class="mini-btn">اختيار</span>
+    </div>
+    <div class="row-card" onclick="selectAndCloseMode('cs_4v4')">
+      <div><b>4 ضد 4</b><br><small style="color:#f87171;">يوجد تصنيف 🏆</small></div>
+      <span class="mini-btn">اختيار</span>
+    </div>
+  </div>
+</div>
+
+<!-- نافذة إضافة صديق -->
+<div id="addFriendModal" class="modal">
+  <div class="modal-panel">
+    <button class="close-x" onclick="closeModal('addFriendModal')">✕</button>
+    <h3>➕ إضافة صديق عبر ID</h3>
+    <input type="text" id="searchFriendId" placeholder="أدخل ID اللاعب" />
+    <button class="mini-btn" style="width:100%; padding:10px;" onclick="searchFriendById()">بحث</button>
+    <div id="friendSearchBox" style="margin-top:10px;"></div>
+  </div>
+</div>
+
+<!-- نافذة طلبات الصداقة -->
+<div id="requestsModal" class="modal">
+  <div class="modal-panel">
+    <button class="close-x" onclick="closeModal('requestsModal')">✕</button>
+    <h3>📩 طلبات الصداقة</h3>
+    <div id="requestsBox"></div>
+  </div>
+</div>
+
+<!-- نافذة الأصدقاء -->
+<div id="friendsModal" class="modal">
+  <div class="modal-panel">
+    <button class="close-x" onclick="closeModal('friendsModal')">✕</button>
+    <h3>👥 الأصدقاء</h3>
+    <div id="friendsBox"></div>
+  </div>
+</div>
+
+<!-- نافذة الإعدادات -->
+<div id="settingsModal" class="modal">
+  <div class="modal-panel">
+    <button class="close-x" onclick="closeModal('settingsModal')">✕</button>
+    <h3>⚙️ إعدادات التحكم</h3>
+    <div class="row-card">
+      <span>حجم أزرار التحكم</span>
+      <input type="range" min="48" max="88" value="64" onchange="setBtnSize(this.value)" />
+    </div>
+    <div class="row-card">
+      <span>شفافية الأزرار</span>
+      <input type="range" min="35" max="100" value="82" onchange="setBtnOpacity(this.value)" />
+    </div>
+  </div>
+</div>
+
+<!-- شاشة المباراة -->
+<div id="gameScreen" class="screen">
+  <div class="battle-hud">
+    <span id="hudModeLabel">1 ضد 1</span>
+    <span>❤️ <b id="hudMyHp">100</b></span>
+    <span id="hudEnemyLabel">الخصم: <b>100</b></span>
+    <button class="mini-btn" onclick="leaveArena()">خروج</button>
+  </div>
+  <canvas id="arenaCanvas"></canvas>
+  <div class="pad-layer">
+    <div class="pad-side">
+      <button class="ctrl-pad" id="padLeft" ontouchstart="inputCtl.left=true" ontouchend="inputCtl.left=false" onmousedown="inputCtl.left=true" onmouseup="inputCtl.left=false">◀</button>
+      <button class="ctrl-pad" id="padRight" ontouchstart="inputCtl.right=true" ontouchend="inputCtl.right=false" onmousedown="inputCtl.right=true" onmouseup="inputCtl.right=false">▶</button>
+      <button class="ctrl-pad" id="padRun" ontouchstart="inputCtl.run=true" ontouchend="inputCtl.run=false" onmousedown="inputCtl.run=true" onmouseup="inputCtl.run=false">🏃</button>
+    </div>
+    <div class="pad-side">
+      <button class="ctrl-pad" id="padJump" onclick="doJump()">⬆️</button>
+      <button class="ctrl-pad" id="padPunch" onclick="doPunch()">🥊</button>
+    </div>
+  </div>
+                                                                                    </div>
+<script>
+let userState = null;
+let shopCatalog = {};
+let activeMode = "1v1";
+let padConfig = { size: 64, opacity: 0.82 };
+let heartbeatTimer = null;
+let matchQueueTimer = null;
+let matchSyncTimer = null;
+let queueSeconds = 0;
+let currentRoomId = null;
+
+const MODE_TITLES = {
+  "1v1": "1 ضد 1",
+  "ffa_20": "20 لاعب الكل ضد بعضهم",
+  "duo_20": "20 لاعب كل 2 مع بعض",
+  "cs_4v4": "4 ضد 4"
+};
+
+function openScreen(id) {
+  document.querySelectorAll(".screen").forEach(s => s.classList.remove("active"));
+  document.getElementById(id).classList.add("active");
+}
+
+function openModal(id) { document.getElementById(id).classList.add("open"); }
+function closeModal(id) { document.getElementById(id).classList.remove("open"); }
+
+async function tryLandscapeLock() {
+  try {
+    if (screen.orientation && screen.orientation.lock) {
+      await screen.orientation.lock("landscape");
+    }
+  } catch (e) {}
+}
+
+async function loginGame() {
+  const email = document.getElementById("loginEmail").value.trim();
+  const password = document.getElementById("loginPassword").value.trim();
+  const username = document.getElementById("loginUsername").value.trim();
+
+  const res = await fetch("/api/auth/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password, username })
+  });
+  const data = await res.json();
+  if (!res.ok) return alert(data.error);
+
+  userState = data.user;
+  shopCatalog = data.shop || {};
+  await tryLandscapeLock();
+  updateLobbyView();
+  openScreen("lobbyScreen");
+  renderLobbyFighter();
+
+  if (heartbeatTimer) clearInterval(heartbeatTimer);
+  heartbeatTimer = setInterval(pollHeartbeat, 10000);
+}
+
+async function pollHeartbeat() {
+  if (!userState) return;
+  const res = await fetch("/api/heartbeat", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ game_id: userState.game_id })
+  });
+  const data = await res.json();
+  if (res.ok && data.user) {
+    userState = data.user;
+    document.getElementById("reqCount").innerText = (userState.friend_requests || []).length;
+  }
+}
+
+function updateLobbyView() {
+  document.getElementById("lobbyName").innerText = userState.username;
+  document.getElementById("lobbyId").innerText = userState.game_id;
+  document.getElementById("lobbyGems").innerText = userState.gems;
+  document.getElementById("lobbyLevel").innerText = userState.level;
+  document.getElementById("lobbyRank").innerText = userState.rank_name;
+  document.getElementById("reqCount").innerText = (userState.friend_requests || []).length;
+}
+
+function setSelectedMode(m) {
+  activeMode = m;
+  document.getElementById("quickModeSelect").value = m;
+}
+
+function selectAndCloseMode(m) {
+  setSelectedMode(m);
+  closeModal("modesModal");
+}
+
+function openProfileModal() {
+  document.getElementById("profName").innerText = userState.username;
+  document.getElementById("profId").innerText = userState.game_id;
+  document.getElementById("profLevel").innerText = userState.level;
+  document.getElementById("profRank").innerText = userState.rank_name;
+  document.getElementById("profGems").innerText = userState.gems;
+  document.getElementById("renameCostText").innerText = userState.free_name_used
+    ? "تغيير الاسم يتطلب 120 جوهرة 💎"
+    : "أول مرة لتغيير الاسم: مجاناً 🎁";
+  openModal("profileModal");
+}
+
+async function submitRename() {
+  const username = document.getElementById("renameInput").value.trim();
+  const res = await fetch("/api/user/rename", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ game_id: userState.game_id, username })
+  });
+  const data = await res.json();
+  if (!res.ok) return alert(data.error);
+  userState = data.user;
+  updateLobbyView();
+  openProfileModal();
+  alert("تم تغيير الاسم ✅");
+}
+
+function openWardrobeModal() {
+  const container = document.getElementById("shopItemsContainer");
+  const owned = userState.owned || [];
+  const slotEquipped = {
+    skin: userState.skin,
+    glove: userState.glove,
+    shirt: userState.shirt,
+    pants: userState.pants,
+    shoes: userState.shoes,
+    head: userState.head,
+    face: userState.face,
+    dance: userState.dance
+  };
+
+  container.innerHTML = Object.entries(shopCatalog).map(([id, item]) => {
+    const isOwned = owned.includes(id);
+    const isEquipped = slotEquipped[item.slot] === id;
+    const btnLabel = isEquipped ? "مجهز ✔" : (isOwned ? "تجهيز" : `شراء (${item.price} 💎)`);
+    return `
+      <div class="row-card">
+        <div><b>${item.name}</b><br><small style="color:#94a3b8;">القسم: ${item.slot}</small></div>
+        <button class="mini-btn" onclick="buyOrEquip('${id}', ${isOwned})">${btnLabel}</button>
+      </div>
+    `;
+  }).join("");
+
+  openModal("wardrobeModal");
+}
+
+async function buyOrEquip(item_id, alreadyOwned) {
+  const endpoint = alreadyOwned ? "/api/user/equip" : "/api/shop/buy";
+  const payload = alreadyOwned
+    ? { game_id: userState.game_id, slot: shopCatalog[item_id].slot, item_id }
+    : { game_id: userState.game_id, item_id };
+
+  const res = await fetch(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload)
+  });
+  const data = await res.json();
+  if (!res.ok) return alert(data.error);
+  userState = data.user;
+  updateLobbyView();
+  renderLobbyFighter();
+  openWardrobeModal();
+}
+
+function openAddFriendModal() {
+  document.getElementById("friendSearchBox").innerHTML = "";
+  openModal("addFriendModal");
+}
+
+async function searchFriendById() {
+  const target_game_id = document.getElementById("searchFriendId").value.trim();
+  const res = await fetch("/api/friends/search", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ target_game_id })
+  });
+  const data = await res.json();
+  const box = document.getElementById("friendSearchBox");
+  if (!res.ok) {
+    box.innerHTML = `<p style="color:#f87171;">${data.error}</p>`;
+    return;
+  }
+  const p = data.player;
+  box.innerHTML = `
+    <div class="row-card">
+      <div><b>${p.username}</b><br><small>ID: ${p.game_id} | ${p.rank_name} | ${p.online ? '🟢 متصل' : '⚪ غير متصل'}</small></div>
+      <button class="mini-btn" onclick="sendFriendRequest('${p.game_id}')">إرسال طلب صداقة</button>
+    </div>
+  `;
+}
+
+async function sendFriendRequest(to_game_id) {
+  const res = await fetch("/api/friends/request", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ from_game_id: userState.game_id, to_game_id })
+  });
+  const data = await res.json();
+  if (!res.ok) return alert(data.error);
+  alert("تم إرسال طلب الصداقة ✅");
+}
+
+function openRequestsModal() {
+  const box = document.getElementById("requestsBox");
+  const reqs = userState.friend_requests || [];
+  if (reqs.length === 0) {
+    box.innerHTML = "<p style='color:#94a3b8;'>لا توجد طلبات صداقة جديدة.</p>";
+  } else {
+    box.innerHTML = reqs.map(r => `
+      <div class="row-card">
+        <span><b>${r.username}</b> (${r.game_id})</span>
+        <div>
+          <button class="mini-btn" style="background:#22c55e;" onclick="respondReq(${r.id}, true)">قبول</button>
+          <button class="close-x" style="float:none;" onclick="respondReq(${r.id}, false)">رفض</button>
+        </div>
+      </div>
+    `).join("");
+  }
+  openModal("requestsModal");
+}
+
+async function respondReq(req_id, accept) {
+  const res = await fetch("/api/friends/respond", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ game_id: userState.game_id, req_id, accept })
+  });
+  const data = await res.json();
+  if (res.ok && data.user) {
+    userState = data.user;
+    updateLobbyView();
+    openRequestsModal();
+  }
+}
+
+function openFriendsModal() {
+  const box = document.getElementById("friendsBox");
+  const list = userState.friends || [];
+  if (list.length === 0) {
+    box.innerHTML = "<p style='color:#94a3b8;'>لا يوجد أصدقاء مضافون بعد.</p>";
+  } else {
+    box.innerHTML = list.map(f => `
+      <div class="row-card">
+        <div>
+          <b>${f.username}</b> (${f.rank_name})<br>
+          <small style="color:${f.online ? '#4ade80' : '#94a3b8'};">${f.online ? '🟢 متصل الآن' : '⚪ غير متصل'}</small>
+        </div>
+        ${f.online ? `<button class="mini-btn" onclick="inviteFriend('${f.game_id}')">دعوة للفريق</button>` : ''}
+      </div>
+    `).join("");
+  }
+  openModal("friendsModal");
+}
+
+async function inviteFriend(to_game_id) {
+  await fetch("/api/team/invite", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ from_game_id: userState.game_id, to_game_id, mode: activeMode })
+  });
+  alert("تم إرسال طلب الانضمام للفريق ✅");
+}
+
+function openSettingsModal() { openModal("settingsModal"); }
+
+function setBtnSize(v) {
+  padConfig.size = parseInt(v, 10);
+  applyPadStyles();
+}
+
+function setBtnOpacity(v) {
+  padConfig.opacity = parseInt(v, 10) / 100;
+  applyPadStyles();
+}
+
+function applyPadStyles() {
+  document.querySelectorAll(".ctrl-pad").forEach(el => {
+    el.style.width = padConfig.size + "px";
+    el.style.height = padConfig.size + "px";
+    el.style.borderRadius = "50%";
+    el.style.opacity = padConfig.opacity;
+  });
+}
+
+/* ================= رسم فأر ملاكمة أمامي كبير ومرن ================= */
+function drawFrontFacingMouse(ctx, cx, cy, scale, appearance, pose) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(scale, scale);
+
+  const skinColors = {
+    skin_classic: "#94a3b8",
+    skin_crimson: "#e11d48",
+    skin_cyber: "#06b6d4"
+  };
+  const gloveColors = {
+    glove_basic: "#dc2626",
+    glove_flame: "#f97316",
+    glove_titan: "#eab308"
+  };
+
+  const fur = skinColors[appearance.skin] || "#94a3b8";
+  const glove = gloveColors[appearance.glove] || "#dc2626";
+  const danceOffset = pose.dance ? Math.sin(pose.dance * 0.35) * 14 : 0;
+  const punchReach = pose.punch ? 18 : 0;
+  const stepLeg = pose.step ? Math.sin(pose.step * 0.4) * 7 : 0;
+
+  // الذيل الجانبي خلف الفأر
+  ctx.strokeStyle = fur;
+  ctx.lineWidth = 4;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(18, 22 + danceOffset * 0.4);
+  ctx.quadraticCurveTo(42, 8, 34, -14);
+  ctx.stroke();
+
+  // الأرجل والحذاء
+  const shoeCol = appearance.shoes === "shoes_pro" ? "#38bdf8" : "#1e293b";
+  ctx.fillStyle = shoeCol;
+  ctx.beginPath();
+  ctx.ellipse(-14, 42 + stepLeg * 0.4, 12, 7, 0, 0, Math.PI * 2);
+  ctx.ellipse(14, 42 - stepLeg * 0.4, 12, 7, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // السروال
+  ctx.fillStyle = appearance.pants === "pants_pro" ? "#ca8a04" : "#334155";
+  ctx.beginPath();
+  ctx.roundRect(-20, 14 + danceOffset * 0.3, 40, 22, 8);
+  ctx.fill();
+
+  // الجذع / التريكو المواجه للأمام
+  ctx.fillStyle = appearance.shirt === "shirt_pro" ? "#2563eb" : fur;
+  ctx.beginPath();
+  ctx.ellipse(0, 2 + danceOffset * 0.5, 23, 20, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // الأذنان الدائريتان للأمام
+  ctx.fillStyle = fur;
+  ctx.beginPath();
+  ctx.arc(-18, -42 + danceOffset * 0.5, 13, 0, Math.PI * 2);
+  ctx.arc(18, -42 + danceOffset * 0.5, 13, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = "#fda4af";
+  ctx.beginPath();
+  ctx.arc(-18, -42 + danceOffset * 0.5, 7.5, 0, Math.PI * 2);
+  ctx.arc(18, -42 + danceOffset * 0.5, 7.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // الرأس المواجه للمشاهد
+  ctx.fillStyle = fur;
+  ctx.beginPath();
+  ctx.ellipse(0, -22 + danceOffset * 0.5, 24, 20, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // العينان الأماميتان والأنف والشوارب
+  ctx.fillStyle = "#090d18";
+  ctx.beginPath();
+  ctx.arc(-9, -25 + danceOffset * 0.5, 3.6, 0, Math.PI * 2);
+  ctx.arc(9, -25 + danceOffset * 0.5, 3.6, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = "#fb7185";
+  ctx.beginPath();
+  ctx.ellipse(0, -17 + danceOffset * 0.5, 5, 3.8, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = "#e2e8f0";
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(-6, -16); ctx.lineTo(-24, -19);
+  ctx.moveTo(-6, -14); ctx.lineTo(-24, -12);
+  ctx.moveTo(6, -16);  ctx.lineTo(24, -19);
+  ctx.moveTo(6, -14);  ctx.lineTo(24, -12);
+  ctx.stroke();
+
+  if (appearance.face === "face_visor") {
+    ctx.fillStyle = "rgba(56,189,248,0.55)";
+    ctx.fillRect(-16, -29, 32, 8);
+  }
+
+  if (appearance.head === "head_crown") {
+    ctx.fillStyle = "#facc15";
+    ctx.beginPath();
+    ctx.moveTo(-13, -40); ctx.lineTo(-15, -53); ctx.lineTo(-5, -46);
+    ctx.lineTo(0, -56); ctx.lineTo(5, -46); ctx.lineTo(15, -53); ctx.lineTo(13, -40);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // قفازا الملاكمة الأماميان
+  ctx.fillStyle = glove;
+  ctx.beginPath();
+  ctx.arc(-26, -6 - punchReach + danceOffset * 0.6, 12, 0, Math.PI * 2);
+  ctx.arc(26, -6 - punchReach - danceOffset * 0.6, 12, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+}
+
+let lobbyDanceFrame = 0;
+function renderLobbyFighter() {
+  const canvas = document.getElementById("lobbyCanvas");
+  const ctx = canvas.getContext("2d");
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  drawFrontFacingMouse(ctx, 160, 145, 1.55, userState || {}, { dance: lobbyDanceFrame, punch: 0, step: 0 });
+}
+
+function triggerLobbyDance() {
+  lobbyDanceFrame = 1;
+  const anim = setInterval(() => {
+    lobbyDanceFrame++;
+    renderLobbyFighter();
+    if (lobbyDanceFrame > 45) {
+      clearInterval(anim);
+      lobbyDanceFrame = 0;
+      renderLobbyFighter();
+    }
+  }, 30);
+}
+
+/* ================= البحث عن لاعب حقيقي والقتال المباشر ================= */
+let inputCtl = { left: false, right: false, run: false };
+let mePlayer = null;
+let peerPlayer = null;
+let cameraX = 0;
+let arenaLoopId = null;
+
+async function startMatchmaking() {
+  queueSeconds = 0;
+  currentRoomId = null;
+  document.getElementById("matchTimerText").innerText = "0s";
+  document.getElementById("matchStatusHint").innerText = `الوضع: ${MODE_TITLES[activeMode]}`;
+  openModal("matchmakingOverlay");
+
+  const res = await fetch("/api/match/queue", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ game_id: userState.game_id, mode: activeMode })
+  });
+  const data = await res.json();
+  if (res.ok && data.matched) {
+    enterMatchedArena(data.room_id);
+    return;
+  }
+
+  matchQueueTimer = setInterval(async () => {
+    queueSeconds++;
+    document.getElementById("matchTimerText").innerText = queueSeconds + "s";
+    const r = await fetch("/api/match/queue", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ game_id: userState.game_id, mode: activeMode })
+    });
+    const d = await r.json();
+    if (r.ok && d.matched) {
+      clearInterval(matchQueueTimer);
+      enterMatchedArena(d.room_id);
+    }
+  }, 1500);
+}
+
+function cancelMatchmaking() {
+  if (matchQueueTimer) clearInterval(matchQueueTimer);
+  closeModal("matchmakingOverlay");
+}
+
+function enterMatchedArena(roomId) {
+  currentRoomId = roomId;
+  closeModal("matchmakingOverlay");
+  applyPadStyles();
+  openScreen("gameScreen");
+
+  const canvas = document.getElementById("arenaCanvas");
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight * 0.74;
+  const floorY = canvas.height - 64;
+
+  mePlayer = { x: 220, y: floorY, vy: 0, hp: 100, punch: 0, step: 0 };
+  peerPlayer = { x: 640, y: floorY, hp: 100, punch: 0, step: 0, name: "خصم أونلاين" };
+  cameraX = 0;
+
+  document.getElementById("hudModeLabel").innerText = MODE_TITLES[activeMode];
+
+  if (matchSyncTimer) clearInterval(matchSyncTimer);
+  matchSyncTimer = setInterval(syncRoomWithServer, 250);
+
+  if (arenaLoopId) cancelAnimationFrame(arenaLoopId);
+  arenaLoop();
+}
+
+async function syncRoomWithServer() {
+  if (!currentRoomId || !mePlayer) return;
+  const res = await fetch("/api/match/state", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      room_id: currentRoomId,
+      game_id: userState.game_id,
+      x: mePlayer.x,
+      y: mePlayer.y,
+      hp: mePlayer.hp,
+      dir: 1,
+      punch: mePlayer.punch,
+      dance: 0
+    })
+  });
+  const data = await res.json();
+  if (res.ok && data.room) {
+    const rm = data.room;
+    if (rm.player1_id === userState.game_id) {
+      peerPlayer.x = rm.player2_x;
+      peerPlayer.hp = rm.player2_hp;
+      peerPlayer.punch = rm.player2_punch;
+      peerPlayer.name = rm.player2_name || "الخصم";
+    } else {
+      peerPlayer.x = rm.player1_x;
+      peerPlayer.hp = rm.player1_hp;
+      peerPlayer.punch = rm.player1_punch;
+      peerPlayer.name = rm.player1_name || "الخصم";
+    }
+  }
+}
+
+function doJump() {
+  const canvas = document.getElementById("arenaCanvas");
+  const floorY = canvas.height - 64;
+  if (mePlayer && mePlayer.y >= floorY - 2) {
+    mePlayer.vy = -14;
+  }
+}
+
+function doPunch() {
+  if (!mePlayer) return;
+  mePlayer.punch = 12;
+  if (Math.abs(mePlayer.x - peerPlayer.x) < 75) {
+    peerPlayer.hp = Math.max(0, peerPlayer.hp - 20);
+  }
+}
+
+function arenaLoop() {
+  const canvas = document.getElementById("arenaCanvas");
+  const ctx = canvas.getContext("2d");
+  const floorY = canvas.height - 64;
+  const worldWidth = 1800;
+
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  const targetSpeed = inputCtl.run ? 7.5 : 4.2;
+  let moving = false;
+  if (inputCtl.left) { mePlayer.x -= targetSpeed; moving = true; }
+  if (inputCtl.right) { mePlayer.x += targetSpeed; moving = true; }
+  mePlayer.x = Math.max(50, Math.min(worldWidth - 50, mePlayer.x));
+  mePlayer.step = moving ? mePlayer.step + 1 : 0;
+
+  mePlayer.y += mePlayer.vy;
+  mePlayer.vy += 0.68;
+  if (mePlayer.y > floorY) { mePlayer.y = floorY; mePlayer.vy = 0; }
+  if (mePlayer.punch > 0) mePlayer.punch--;
+
+  cameraX = Math.max(0, Math.min(worldWidth - canvas.width, mePlayer.x - canvas.width * 0.45));
+
+  ctx.save();
+  ctx.translate(-cameraX, 0);
+
+  // أرضية الحلبة الواسعة
+  ctx.fillStyle = "#14203b";
+  ctx.fillRect(0, floorY + 46, worldWidth, canvas.height - floorY);
+  ctx.strokeStyle = "#f59e0b";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(0, floorY + 46);
+  ctx.lineTo(worldWidth, floorY + 46);
+  ctx.stroke();
+
+  drawFrontFacingMouse(ctx, peerPlayer.x, floorY, 1.35, { skin: "skin_cyber", glove: "glove_flame" }, { punch: peerPlayer.punch, step: 0, dance: 0 });
+  drawFrontFacingMouse(ctx, mePlayer.x, mePlayer.y, 1.45, userState, { punch: mePlayer.punch, step: mePlayer.step, dance: 0 });
+
+  ctx.restore();
+
+  document.getElementById("hudMyHp").innerText = mePlayer.hp;
+  document.getElementById("hudEnemyLabel").innerHTML = `${peerPlayer.name}: <b>${peerPlayer.hp}</b>`;
+
+  if (peerPlayer.hp <= 0) {
+    concludeMatch(true);
+    return;
+  }
+  if (mePlayer.hp <= 0) {
+    concludeMatch(false);
+    return;
+  }
+
+  arenaLoopId = requestAnimationFrame(arenaLoop);
+}
+
+async function concludeMatch(won) {
+  if (matchSyncTimer) clearInterval(matchSyncTimer);
+  if (arenaLoopId) cancelAnimationFrame(arenaLoopId);
+
+  const res = await fetch("/api/match/finish", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ game_id: userState.game_id, mode: activeMode, won })
+  });
+  const data = await res.json();
+  if (res.ok && data.user) {
+    userState = data.user;
+    updateLobbyView();
+  }
+  alert(won ? "🏆 فزت في المواجهة!" : "💀 خسرت هذه المواجهة!");
+  openScreen("lobbyScreen");
+  renderLobbyFighter();
+}
+
+function leaveArena() {
+  if (matchSyncTimer) clearInterval(matchSyncTimer);
+  if (arenaLoopId) cancelAnimationFrame(arenaLoopId);
+  openScreen("lobbyScreen");
+  renderLobbyFighter();
+}
+</script>
+</body>
+</html>
